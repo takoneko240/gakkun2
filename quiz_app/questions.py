@@ -1,4 +1,5 @@
 import random
+import re
 
 from .speech import addsub_reading, multiplication_reading
 
@@ -9,6 +10,43 @@ _KATAKANA_TO_HIRAGANA = {code: code - 0x60 for code in range(ord("ァ"), ord("�
 _HIRAGANA_TO_KATAKANA = {code: code + 0x60 for code in range(ord("ぁ"), ord("ゖ") + 1)}
 
 KANJI_KINDS = ("kanji", "kanji_write")
+
+
+def _is_kanji(ch):
+    return ch == "々" or "一" <= ch <= "鿿"
+
+
+def _kanji_form_pattern(target):
+    """交ぜ書きの語（目ひょう）のひらがな部分を漢字にした書き方（目標）にマッチする正規表現。
+
+    辞書が無いので読みまでは確かめず、ひらがなの並びを同じ文字数以下の漢字で
+    置きかえたものを正解にする（漢字1字の読みはかな1字以上のため）。
+    漢字を含まない語・ひらがなを含まない語は None。
+    """
+    if not any(_is_kanji(ch) for ch in target):
+        return None
+    parts = []
+    has_hiragana = False
+    for is_hira, run in _runs(target, lambda ch: "ぁ" <= ch <= "ゖ"):
+        if is_hira:
+            has_hiragana = True
+            parts.append(f"(?:{re.escape(run)}|[一-鿿々]{{1,{len(run)}}})")
+        else:
+            parts.append(re.escape(run))
+    return re.compile("".join(parts)) if has_hiragana else None
+
+
+def _runs(text, predicate):
+    run, flag = "", None
+    for ch in text:
+        f = predicate(ch)
+        if run and f != flag:
+            yield flag, run
+            run = ""
+        run += ch
+        flag = f
+    if run:
+        yield flag, run
 
 
 def to_katakana(text):
@@ -43,7 +81,12 @@ class Question:
         if self.kind == "kanji":
             return _normalize_kana(user_input) in self.answers
         if self.kind == "kanji_write":
-            return "".join(user_input.split()) in self.answers
+            text = "".join(user_input.split())
+            if text in self.answers:
+                return True
+            # 交ぜ書きの語（目ひょう）は、IME で変換した漢字だけの書き方（目標）も正解にする。
+            pattern = _kanji_form_pattern(self.answers[0])
+            return bool(pattern and pattern.fullmatch(text))
 
         normalized = user_input.strip().translate(_DIGIT_TRANSLATION)
         return normalized in self.answers
@@ -141,7 +184,7 @@ def current_kanji_level(kanji_list, scores, config):
 
 
 def _kanji_chars(text):
-    return {ch for ch in text if ch == "々" or "一" <= ch <= "鿿"}
+    return {ch for ch in text if _is_kanji(ch)}
 
 
 def _more_kanji_forms(entry, kanji_list):
