@@ -34,6 +34,7 @@ class Scheduler:
         self.recent_keys = deque(maxlen=RECENT_HISTORY)
         self.tab_watcher = surara.TabWatcher(
             self.config["pause_tab_keyword"], self.config["pause_check_seconds"],
+            self.config["pause_max_minutes"],
         )
         self.tab_watcher.start()
 
@@ -56,7 +57,8 @@ class Scheduler:
 
     def _paused(self):
         # 「すらら」などの学習中は出題しない。時刻が来た出題はタブが閉じるまで待つ。
-        return self.tab_watcher.active
+        # ただしタブが pause_max_minutes 分以上開きっぱなしなら止めない。
+        return self.tab_watcher.should_pause()
 
     def _trigger_regular(self):
         if self.quiz_open or self._paused():

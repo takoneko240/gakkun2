@@ -240,26 +240,55 @@ class TabWatcher:
 
     1回の確認に1秒以上かかることがあるので、Tk のメインスレッドでは調べず、
     結果を active に入れておく。
+
+    タブを開きっぱなしにして出題を止め続けるさぼりを防ぐため、タブが続けて
+    max_minutes 分以上開いていたら止めるのをやめる（should_pause が False になる）。
+    タブを閉じると経過時間はリセットされる。
     """
 
-    def __init__(self, keyword, interval_seconds):
+    def __init__(self, keyword, interval_seconds, max_minutes=0, clock=time.monotonic):
         self.keyword = keyword
         self.interval_seconds = max(1, interval_seconds)
+        self.max_seconds = max(0, max_minutes) * 60
+        self.clock = clock
         # 最初の確認が終わるまでは「あり」とみなし、起動直後に出題してしまわないようにする。
         self.active = bool(keyword)
+        self.active_since = clock()
+        self._limit_logged = False
 
     def start(self):
         if not self.keyword:
             return
         threading.Thread(target=self._run, daemon=True).start()
 
+    def should_pause(self):
+        if not self.active:
+            return False
+        if self.max_seconds and self.clock() - self.active_since >= self.max_seconds:
+            if not self._limit_logged:
+                self._limit_logged = True
+                logger.info(
+                    "「%s」のタブが %d 分以上開いたままなので出題を再開します",
+                    self.keyword, self.max_seconds // 60,
+                )
+            return False
+        return True
+
+    def update(self, active, first=False):
+        if active and (first or not self.active):
+            self.active_since = self.clock()
+            self._limit_logged = False
+        if active != self.active or (first and active):
+            logger.info(
+                "「%s」のタブ: %s", self.keyword,
+                "あり（出題を止めます）" if active else "なし（出題を再開します）",
+            )
+        self.active = active
+
     def _run(self):
         _ole32.CoInitialize(None)
         first = True
         while True:
-            active = is_tab_open(self.keyword)
-            if active != self.active or (first and active):
-                logger.info("「%s」のタブ: %s", self.keyword, "あり（出題を止めます）" if active else "なし（出題を再開します）")
-                self.active = active
+            self.update(is_tab_open(self.keyword), first)
             first = False
             time.sleep(self.interval_seconds)
