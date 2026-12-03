@@ -32,6 +32,7 @@ python install_autostart.py    # スタートアップ登録（dist/Gakkun2.exe 
 | `quiz_app/config.py` | `config.json` の読み込み。`DEFAULTS` にマージされるので新しい設定は `DEFAULTS` に追加する |
 | `quiz_app/ime_control.py` | 漢字問題では IME をオン、算数ではオフにする |
 | `quiz_app/speech.py` | 掛け算・割り算の答えた後に九九を SAPI（Haruka）で読み上げ（割り算も「除数 かける 商 は 被除数」、たし算・ひき算は「9 ひく 3 たす 5 は 11」）。`speak_math_answer` で切替。誤答時は読み終わってから wait.mp3 |
+| `quiz_app/surara.py` | Chrome に `pause_tab_keyword`（「すらら」）を含むタブがあるかを MSAA（ctypes で IAccessible を直接呼ぶ。追加ライブラリなし）で調べる。1回1秒以上かかるので `TabWatcher` が別スレッドで `pause_check_seconds` ごとに確認 |
 | `quiz_app/music.py`, `celebration.py` | 出題から `question_music_seconds`(10) 秒たって未回答なら `music/q.mp3`、放置時の音楽、正解時の効果音・紙吹雪。`wait.mp3`・`q.mp3` は放置時のランダム再生から除外 |
 
 ## データ
@@ -53,6 +54,7 @@ python install_autostart.py    # スタートアップ登録（dist/Gakkun2.exe 
 - **書き取り**: `kanji.xlsx` の同じ行から自動生成（対象語を読みのカタカナで表示し、漢字で入力させる）。読み問題を `mastery_score` 点以上にした語だけ出す。交ぜ書きの語（目ひょう）は、ひらがな部分を同じ文字数以下の漢字にした書き方（目標）も正解にする（辞書が無いので読みまでは確かめない）。
 - **たし算・ひき算（addsub）**: 3つの数を左から順に計算。各数は `addsub_min_number`〜`addsub_max_number`(1〜9)、途中の答えも最後の答えも 0〜`addsub_max_result`(20)。
 - **ブロック表示**: 子どもは空間把握が得意なので、式の意味をブロックで見せる。掛け算 a×b は「a こずつ が b つぶん」で1列ずつ増やす。割り算は「除数こずつ取り出して列に並べる」（読み上げの「除数 かける 商」と同じ並び）。たし算・ひき算は1行ずつ増減を見せ、ひいたブロックは × で残す。5こ・10こごとに隙間を空ける。
+- **「すらら」中は止める**: Chrome に「すらら」タブがある間は、定期出題も誤答リトライも出さずに待ち（音も出題ウィンドウからしか鳴らないので鳴らない）、タブが閉じたら出題する。起動直後は最初の確認が終わるまで止めておく。トレイの「今すぐ出題」は止めない。
 - 子ども向け表示文はひらがな多め・分かち書きにする。
 
 ## 注意

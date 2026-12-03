@@ -22,6 +22,10 @@ DEFAULTS = {
     # 出題から この秒数たっても答えていなければ music/q.mp3 を1回流す（0 で流さない）。
     "question_music_seconds": 10,
     "allowance_per_correct": 2,
+    # Chrome にこの文字を含むタブがあるあいだは出題しない（音も出ない）。"" で無効。
+    # 出題の時刻になっても待ち、タブが閉じられたら出題する。
+    "pause_tab_keyword": "すらら",
+    "pause_check_seconds": 5,
     # カテゴリの出題比率（相対値）。ここに無いカテゴリは 1 として扱う。
     # 掛け算・割り算は、答えたあと（正解でも不正解でも）九九を読み上げる。
     "speak_math_answer": True,

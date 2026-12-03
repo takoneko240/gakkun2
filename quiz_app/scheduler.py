@@ -1,7 +1,7 @@
 from collections import deque
 
 from . import allowance as allowance_module
-from . import excel_data, questions, quiz_window
+from . import excel_data, questions, quiz_window, surara
 from . import scores as scores_module
 from . import wait_state
 from .applog import logger
@@ -32,6 +32,10 @@ class Scheduler:
         self.quiz_open = False
         self.regular_episode_key = None
         self.recent_keys = deque(maxlen=RECENT_HISTORY)
+        self.tab_watcher = surara.TabWatcher(
+            self.config["pause_tab_keyword"], self.config["pause_check_seconds"],
+        )
+        self.tab_watcher.start()
 
     def _pick_question(self):
         kanji_list = excel_data.load_kanji_list(self.excel_path)
@@ -50,8 +54,12 @@ class Scheduler:
         interval_ms = int(self.config["interval_minutes"] * 60 * 1000)
         self.root.after(interval_ms, self._trigger_regular)
 
+    def _paused(self):
+        # 「すらら」などの学習中は出題しない。時刻が来た出題はタブが閉じるまで待つ。
+        return self.tab_watcher.active
+
     def _trigger_regular(self):
-        if self.quiz_open:
+        if self.quiz_open or self._paused():
             self.root.after(RECHECK_MS, self._trigger_regular)
             return
 
@@ -65,7 +73,7 @@ class Scheduler:
         # 実際に正解してから5分経たずに次の問題が出てしまう。
 
     def _trigger_retry(self, question):
-        if self.quiz_open:
+        if self.quiz_open or self._paused():
             self.root.after(RECHECK_MS, lambda: self._trigger_retry(question))
             return
 
